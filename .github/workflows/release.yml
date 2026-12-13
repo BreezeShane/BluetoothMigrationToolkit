@@ -15,7 +15,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             name: Linux
             migrator_ext: ""
             exporter_ext: ".exe"
@@ -38,12 +38,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: "3.13"
+          python-version: "3.9"
 
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller chardet
+          pip install pyinstaller
 
       - name: Set Software Version
         working-directory: ./
@@ -52,7 +52,8 @@ jobs:
       - name: Build migrator executable
         working-directory: ./migrator
         run: |
-          pyinstaller --onefile bth_migrator.py
+          pip install .
+          pyinstaller --onefile --paths src --copy-metadata migrator src/migrator/bth_migrator.py
           echo "Migrator executable built successfully!"
 
       - name: Build exporter executable (Windows only)

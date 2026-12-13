@@ -29,17 +29,16 @@ BluetoothMigrationToolkit
 │   └── privilege_checker.py
 ├── LICENSE
 ├── migrator
-│   ├── bth_migrator.py
-│   ├── converter.py
-│   ├── data_classes.py
-│   ├── __init__.py
 │   ├── pyproject.toml
-│   ├── reg_parser.py
+│   ├── src
+│   │   └── migrator
+│   │       ├── bth_migrator.py
+│   │       ├── converter.py
+│   │       ├── data_classes.py
+│   │       ├── __init__.py
+│   │       └── reg_parser.py
 │   └── uv.lock
-├── project_version.py
 └── README.md
-
-3 directories, 16 files
 ```
 
 ## Prerequisites
@@ -55,7 +54,7 @@ For end users, if using pre-built executables, no Python installation or depende
 
 ### For Migrator (Cross-platform)
 
-- Python 3.13 or higher
+- Python 3.9 or higher
 - Dependencies listed in `pyproject.toml`
 
 ## Security Notes (Important)
@@ -140,10 +139,6 @@ This generates two files:
 
 ### Step 2: Convert for Linux Usage
 
-> **Dependencies**
->
-> - `chardet>=5.2.0`: Character encoding detection
->
 
 First install dependencies for the migrator:
 
@@ -157,8 +152,8 @@ uv sync
 And then use the migrator to convert the exported data:
 
 ```shell
-# Current path: Project Root Dir
-python -m migrator.bth_migrator --reg path/to/bth_devs.txt --map path/to/mac_list.txt
+# Current path: migrator directory
+uv run migrator --reg path/to/bth_devs.txt --map path/to/mac_list.txt
 ```
 
 The converter will:
@@ -170,18 +165,14 @@ The converter will:
 
 ## Building from Source
 
-> **Dependencies**
->
-> - `chardet>=5.2.0`: Character encoding detection
->
 
 If you want to build executable files from source, this project supports packaging with PyInstaller.
 
 ```shell
 # Current path: Project Root Dir
-pip install pyinstaller
+pip install pyinstaller ./migrator
 pyinstaller --onefile exporter/bth_exporter.py
-pyinstaller --onefile migrator/bth_migrator.py
+pyinstaller --onefile --paths migrator/src --copy-metadata migrator migrator/src/migrator/bth_migrator.py
 ```
 
 After building, the executable files will be located in the respective `dist` directories.
@@ -200,7 +191,7 @@ The migrator produces structured output including:
 
 1. **Permission Errors**: Run exporter as Administrator
 2. **PsTools Not Found**: Download and specify correct path to PsTools directory
-3. **Encoding Issues**: The tool automatically detects and handles file encodings
+3. **Encoding Issues**: Registry files with UTF-16 BOM and mapping files with UTF-8 BOM are supported; files without a BOM are read as UTF-8.
 4. **Invalid MAC Addresses**: Ensure Bluetooth devices are properly paired in Windows
 
 ### Error Messages

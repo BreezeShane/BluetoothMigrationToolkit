@@ -3,7 +3,6 @@
 """
 
 from pathlib import Path
-import chardet
 
 from .data_classes import (
     BluetoothDevices,
@@ -18,10 +17,14 @@ __all__ = [
 ]
 
 def _detect_encoding(_text_file: Path) -> str:
-    raw = _text_file.read_bytes()
-    result = chardet.detect(raw)
-    encoding = result["encoding"]
-    return encoding
+    with _text_file.open("rb") as text_file:
+        signature = text_file.read(4)
+
+    if signature.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16"
+    if signature.startswith(b"\xef\xbb\xbf"):
+        return "utf-8-sig"
+    return "utf-8"
 
 def _unwrap_reg(_enclosed_str: str) -> str:
     return _enclosed_str[1:-1]
@@ -40,17 +43,13 @@ def read_file(_file_path: str) -> str:
     """ Read raw file. """
     file_path_obj = Path(_file_path)
     try:
-        context = file_path_obj.read_text(encoding="utf-8")
-    except IOError as e:
-        raise IOError(f"Could not access the file `{_file_path}`.\nMore Details: {e}") from e
-    except UnicodeDecodeError:
         file_encoding = _detect_encoding(file_path_obj)
-        try:
-            context = file_path_obj.read_text(encoding=file_encoding)
-        except UnicodeDecodeError as e:
-            raise UnicodeDecodeError(
-                f"Could not access the file `{_file_path}`.\nMore Details: {e}") from e
-    return context
+        return file_path_obj.read_text(encoding=file_encoding)
+    except OSError as e:
+        raise OSError(f"Could not access the file `{_file_path}`.\nMore Details: {e}") from e
+    except UnicodeDecodeError as e:
+        raise UnicodeError(
+            f"Could not decode the file `{_file_path}` as {file_encoding}.\nMore Details: {e}") from e
 
 def parse_bth_devices(_reg_context: str, _mapping_context: str) -> BluetoothDevices:
     """ Deserialize reg file. """
@@ -59,7 +58,7 @@ def parse_bth_devices(_reg_context: str, _mapping_context: str) -> BluetoothDevi
     del reg_context_lines
 
     mapping_dict = dict(
-        line.split(":", 1) for line in _mapping_context.split("\n")
+        line.split(":", 1) for line in _mapping_context.splitlines()
     )
 
     key_root = _unwrap_reg(key_root) + "\\"

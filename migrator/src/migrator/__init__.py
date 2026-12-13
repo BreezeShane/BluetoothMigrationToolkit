@@ -1,0 +1,1 @@
+"""Bluetooth registry migration package."""

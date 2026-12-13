@@ -3,12 +3,14 @@
 """
 
 from argparse import ArgumentParser
-from migrator.reg_parser import read_file, parse_bth_devices
+from importlib.metadata import PackageNotFoundError, version
+
 from migrator.converter import transform_bth_connection_credentials
+from migrator.reg_parser import read_file, parse_bth_devices
 
 try:
-    from project_version import __version__
-except ImportError:
+    __version__ = version("migrator")
+except PackageNotFoundError:
     __version__ = "dev"
 
 def main():
