@@ -150,6 +150,11 @@ jobs:
       contents: write
 
     steps:
+      - name: Check out release notes from the tagged commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
@@ -166,7 +171,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
+          name: Bluetooth Migration Toolkit ${{ github.ref_name }}
+          # The action falls back to the short body below for tags without notes.
+          body_path: .github/release-notes/${{ github.ref_name }}.md
           body: |
             **Windows** — Extract `bth-migrate-Windows.zip` and run `bth-migrate.exe` to export a timestamped JSON manifest. Allow the UAC prompt. Supply PsTools separately in a `PSTools` folder beside the executable or use `--pstools-path`.
 
