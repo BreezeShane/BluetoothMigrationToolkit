@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 Breeze Shane
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 name: Build and Release
 
 on:
@@ -8,142 +11,156 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  build-executables:
-    name: Build Executables for ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            name: Linux
-            migrator_ext: ""
-            exporter_ext: ".exe"
-            archive_ext: ".tar.gz"
-          - os: windows-latest
-            name: Windows
-            migrator_ext: ".exe"
-            exporter_ext: ".exe"
-            archive_ext: ".zip"
-          - os: macos-latest
-            name: MacOS
-            migrator_ext: ""
-            exporter_ext: ".exe"
-            archive_ext: ".tar.gz"
+  build-windows:
+    name: Build Windows executable
+    runs-on: windows-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: "3.9"
+          version: "0.13.8"
+          enable-cache: true
 
-      - name: Install build dependencies
+      - name: Install Python
+        run: uv python install
+
+      - name: Install project and build dependencies
+        run: uv sync --locked --group build
+
+      - name: Run unit tests
+        shell: pwsh
         run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller
+          $lines = uv run --locked --group build python -m unittest discover -s tests -p "test_*.py" -v 2>&1
+          $code = $LASTEXITCODE
+          $lines | Write-Output
+          if ($code -ne 0) {
+            $detail = $lines -join "`n"
+            if ($detail.Length -gt 3500) {
+              $detail = $detail.Substring($detail.Length - 3500)
+            }
+            $message = $detail.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error title=Unit tests failed::$message"
+            exit $code
+          }
 
-      - name: Set Software Version
-        working-directory: ./
-        run: echo "__version__ = '${{ github.ref_name }}'" > project_version.py
-
-      - name: Build migrator executable
-        working-directory: ./migrator
+      - name: Parse device query in Windows PowerShell
+        shell: powershell
         run: |
-          pip install .
-          pyinstaller --onefile --paths src --copy-metadata migrator src/migrator/bth_migrator.py
-          echo "Migrator executable built successfully!"
+          $tokens = $errors = $null
+          $script = (Resolve-Path src/bluetooth_migration_toolkit/devices.ps1).Path
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { throw ($errors -join "`n") }
 
-      - name: Build exporter executable (Windows only)
-        if: matrix.os == 'windows-latest'
-        working-directory: ./exporter
+      - name: Build executable
+        run: >-
+          uv run --locked --group build pyinstaller --clean --noconfirm --onefile
+          --name bth-migrate
+          --distpath dist --workpath build
+          --add-data "src/bluetooth_migration_toolkit/devices.ps1;bluetooth_migration_toolkit"
+          --paths src --copy-metadata bth-migrate
+          src/bluetooth_migration_toolkit/__main__.py
+
+      - name: Verify executable and create release package
+        shell: pwsh
         run: |
-          pyinstaller --onefile bth_exporter.py
-          echo "Exporter executable built successfully!"
+          $exe = 'dist/bth-migrate.exe'
+          $version = & $exe --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^bth-migrate v\d') {
+            throw 'The executable did not report its packaged version.'
+          }
+          $entries = & .venv/Scripts/pyi-archive_viewer.exe -l -b $exe
+          if ($LASTEXITCODE -ne 0 -or -not ($entries -match 'bluetooth_migration_toolkit[\\/]devices\.ps1$')) {
+            throw 'The packaged Bluetooth query is missing.'
+          }
+          Compress-Archive -LiteralPath $exe, 'LICENSE' -DestinationPath bth-migrate-Windows.zip
 
-      - name: Create migrator package (Linux/macOS)
-        if: matrix.os != 'windows-latest'
-        run: |
-          mkdir -p "Temp-Migrator-${{ matrix.name }}"
-          cp LICENSE "Temp-Migrator-${{ matrix.name }}/"
-          cp "migrator/dist/bth_migrator" "Temp-Migrator-${{ matrix.name }}/"
-
-          cd "Temp-Migrator-${{ matrix.name }}"
-          tar -czf "../BluetoothMigrationToolkit-Migrator-${{ matrix.name }}.tar.gz" .
-          cd ..
-          rm -rf "Temp-Migrator-${{ matrix.name }}"
-          echo "Created migrator package for ${{ matrix.name }}"
-
-      - name: Create migrator package (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          New-Item -ItemType Directory -Path "Temp-Migrator-${{ matrix.name }}" -Force
-          Copy-Item -Path "LICENSE" -Destination "Temp-Migrator-${{ matrix.name }}/"
-          Copy-Item -Path "migrator/dist/bth_migrator.exe" -Destination "Temp-Migrator-${{ matrix.name }}/"
-
-          Compress-Archive -Path "Temp-Migrator-${{ matrix.name }}/*" -DestinationPath "BluetoothMigrationToolkit-Migrator-${{ matrix.name }}.zip"
-          Remove-Item -Path "Temp-Migrator-${{ matrix.name }}" -Recurse -Force
-          Write-Host "Created migrator package for ${{ matrix.name }}"
-
-      - name: Create exporter package (Windows only)
-        if: matrix.os == 'windows-latest'
-        run: |
-          New-Item -ItemType Directory -Path "Temp-Exporter-${{ matrix.name }}" -Force
-          Copy-Item -Path "LICENSE" -Destination "Temp-Exporter-${{ matrix.name }}/"
-          Copy-Item -Path "exporter/config_template.ini" -Destination "Temp-Exporter-${{ matrix.name }}/config.ini"
-          Copy-Item -Path "exporter/dist/bth_exporter.exe" -Destination "Temp-Exporter-${{ matrix.name }}/"
-
-          Compress-Archive -Path "Temp-Exporter-${{ matrix.name }}/*" -DestinationPath "BluetoothMigrationToolkit-Exporter-${{ matrix.name }}.zip"
-          Remove-Item -Path "Temp-Exporter-${{ matrix.name }}" -Recurse -Force
-          Write-Host "Created exporter package for ${{ matrix.name }}"
-
-      - name: Upload migrator artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Migrator-${{ matrix.name }}
-          path: BluetoothMigrationToolkit-Migrator-${{ matrix.name }}${{ matrix.archive_ext }}
+          name: bth-migrate-Windows
+          path: bth-migrate-Windows.zip
+          if-no-files-found: error
           retention-days: 7
 
-      - name: Upload exporter artifact (Windows only)
-        if: matrix.os == 'windows-latest'
+  build-linux:
+    name: Build Linux sync executable (x86_64)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.8"
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install
+
+      - name: Install project and build dependencies
+        run: uv sync --locked --group build
+
+      - name: Run Linux sync tests
+        run: uv run --locked --group build python -m unittest discover -s tests -p 'test_pairing_sync.py' -v
+
+      - name: Build sync executable
+        run: >-
+          uv run --locked --group build pyinstaller --clean --noconfirm --onefile
+          --name bth-pairing-sync --distpath dist --workpath build
+          --paths src --copy-metadata bth-migrate
+          src/bluetooth_pairing_sync/__main__.py
+
+      - name: Package and verify standalone executable
+        run: |
+          archive=bth-pairing-sync-Linux-x86_64.tar.gz
+          tar -czf "$archive" LICENSE -C dist bth-pairing-sync
+          stage=$(mktemp -d)
+          tar -xzf "$archive" -C "$stage"
+          cd "$stage"
+          test -x ./bth-pairing-sync
+          ./bth-pairing-sync --version | grep -E '^bth-pairing-sync v[0-9]'
+          ./bth-pairing-sync --help
+          echo '{"schema_version":1,"adapters":[]}' > manifest.json
+          ./bth-pairing-sync manifest.json --dry-run --storage-root "$stage"
+
+      - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Exporter-${{ matrix.name }}
-          path: BluetoothMigrationToolkit-Exporter-${{ matrix.name }}${{ matrix.archive_ext }}
+          name: bth-pairing-sync-Linux-x86_64
+          path: bth-pairing-sync-Linux-x86_64.tar.gz
+          if-no-files-found: error
           retention-days: 7
 
   create-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
-    needs: build-executables
+    needs: [build-windows, build-linux]
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Download all build artifacts
+      - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
+          name: bth-migrate-Windows
           path: artifacts
 
-      - name: List downloaded artifacts
-        run: find ./artifacts -type f
-
-      - name: Extract version from ref
-        id: get_version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          else
-            VERSION="${GITHUB_REF#refs/heads/}-${GITHUB_SHA:0:8}"
-          fi
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "Building release for version: ${VERSION}"
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: bth-pairing-sync-Linux-x86_64
+          path: artifacts
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -151,33 +168,15 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
           body: |
-            Pre-built executables for Bluetooth Migration Toolkit ${{ steps.get_version.outputs.version }}
+            **Windows** — Extract `bth-migrate-Windows.zip` and run `bth-migrate.exe` to export a timestamped JSON manifest. Allow the UAC prompt. Supply PsTools separately in a `PSTools` folder beside the executable or use `--pstools-path`.
 
-            **Build Information:**
-            - Commit: ${{ github.sha }}
-            - Triggered by: ${{ github.actor }}
-            - Build Date: ${{ steps.get_timestamp.outputs.timestamp }}
+            **Linux x86_64** — Extract `bth-pairing-sync-Linux-x86_64.tar.gz` and preview the manifest with `./bth-pairing-sync manifest.json`. The command requests `sudo` when needed. Stop Bluetooth manually before using `--apply` and start it again afterward.
 
-            ## Separate Packages
-
-            ### Exporter (Windows only)
-            - **Windows**: `BluetoothMigrationToolkit-Exporter-Windows.zip`
-            - Contains: bth_exporter.exe, config.ini, LICENSE
-            - Used on Windows systems to export Bluetooth device information
-
-            ### Migrator (All platforms)
-            - **Linux**: `BluetoothMigrationToolkit-Migrator-Linux.tar.gz`
-            - **Windows**: `BluetoothMigrationToolkit-Migrator-Windows.zip`
-            - **macOS**: `BluetoothMigrationToolkit-Migrator-MacOS.tar.gz`
-            - Contains: bth_migrator (or bth_migrator.exe on Windows), LICENSE
-            - Used to convert Windows Bluetooth data for Linux usage
-
-            Download the appropriate package(s) for your needs and platform.
+            The manifest contains private pairing keys. Protect it and delete it after use.
           files: |
-            artifacts/Exporter-Windows/BluetoothMigrationToolkit-Exporter-Windows.zip
-            artifacts/Migrator-Linux/BluetoothMigrationToolkit-Migrator-Linux.tar.gz
-            artifacts/Migrator-Windows/BluetoothMigrationToolkit-Migrator-Windows.zip
-            artifacts/Migrator-MacOS/BluetoothMigrationToolkit-Migrator-MacOS.tar.gz
+            artifacts/bth-migrate-Windows.zip
+            artifacts/bth-pairing-sync-Linux-x86_64.tar.gz
+          fail_on_unmatched_files: true
           draft: false
           prerelease: ${{ contains(github.ref, 'beta') || contains(github.ref, 'alpha') || contains(github.ref, 'rc') }}
         env:

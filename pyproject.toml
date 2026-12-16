@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2025-2026 Breeze Shane
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[project]
+name = "bth-migrate"
+version = "2.0.0"
+description = "Export Windows Bluetooth pairings and synchronize them with Linux BlueZ"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [
+    { name = "BreezeShane", email = "72027962+BreezeShane@users.noreply.github.com" }
+]
+requires-python = ">=3.9"
+dependencies = []
+classifiers = ["Operating System :: Microsoft :: Windows", "Operating System :: POSIX :: Linux"]
+
+[project.scripts]
+bth-migrate = "bluetooth_migration_toolkit:main"
+bth-pairing-sync = "bluetooth_pairing_sync:main"
+
+[dependency-groups]
+build = ["pyinstaller>=6.15,<7"]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+required-version = ">=0.13.8,<0.14.0"
+
+[tool.uv.build-backend]
+module-name = ["bluetooth_migration_toolkit", "bluetooth_pairing_sync", "bth_console"]
+source-include = ["schemas/manifest-v1.schema.json"]
+source-exclude = ["bluetooth-migration*.json"]

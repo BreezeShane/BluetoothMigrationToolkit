@@ -1,0 +1,104 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$comment": "SPDX-FileCopyrightText: 2025-2026 Breeze Shane\nSPDX-License-Identifier: GPL-3.0-or-later",
+    "title": "Bluetooth migration manifest structure, version 1",
+    "type": "object",
+    "required": ["schema_version", "adapters"],
+    "additionalProperties": false,
+    "properties": {
+        "schema_version": { "type": "integer", "const": 1 },
+        "adapters": {
+            "type": "array",
+            "items": { "$ref": "#/definitions/adapter" }
+        }
+    },
+    "definitions": {
+        "address": {
+            "type": "string",
+            "maxLength": 17,
+            "pattern": "^([0-9A-F]{2}:){5}[0-9A-F]{2}$"
+        },
+        "key": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{32}$"
+        },
+        "adapter": {
+            "type": "object",
+            "required": ["address", "connections"],
+            "additionalProperties": false,
+            "properties": {
+                "address": { "$ref": "#/definitions/address" },
+                "connections": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/connection" }
+                }
+            }
+        },
+        "connection": {
+            "oneOf": [
+                { "$ref": "#/definitions/bredrConnection" },
+                { "$ref": "#/definitions/bleConnection" }
+            ]
+        },
+        "bredrConnection": {
+            "type": "object",
+            "required": ["name", "address", "type", "values"],
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": ["string", "null"],
+                    "minLength": 1
+                },
+                "address": { "$ref": "#/definitions/address" },
+                "type": { "const": "BR/EDR" },
+                "values": {
+                    "type": "object",
+                    "required": ["link_key"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "link_key": {
+                            "$ref": "#/definitions/key",
+                            "description": "16-byte BR/EDR link key as 32 uppercase hex digits."
+                        }
+                    }
+                }
+            }
+        },
+        "bleConnection": {
+            "type": "object",
+            "required": ["name", "address", "type", "values"],
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": ["string", "null"],
+                    "minLength": 1
+                },
+                "address": { "$ref": "#/definitions/address" },
+                "type": { "const": "BLE" },
+                "values": {
+                    "type": "object",
+                    "required": ["ltk", "erand", "ediv"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "ltk": {
+                            "$ref": "#/definitions/key",
+                            "description": "16-byte BLE long-term key as 32 uppercase hex digits."
+                        },
+                        "erand": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 18446744073709551615,
+                            "description": "64-bit random number as an unsigned integer."
+                        },
+                        "ediv": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 65535,
+                            "description": "16-bit encrypted diversifier as an unsigned integer."
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

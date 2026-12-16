@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 Breeze Shane
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -25,6 +28,9 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+
+# Local device manifests (contain Bluetooth pairing keys)
+bluetooth-migration*.json
 
 # PyInstaller
 #  Usually these files are written by a python script from a template

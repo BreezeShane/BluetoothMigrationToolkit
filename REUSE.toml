@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Breeze Shane
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+version = 1
+
+[[annotations]]
+path = [".python-version", "uv.lock"]
+SPDX-FileCopyrightText = "2025-2026 Breeze Shane"
+SPDX-License-Identifier = "GPL-3.0-or-later"
