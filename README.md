@@ -233,6 +233,13 @@ tar -czf bth-pairing-sync-Linux-x86_64.tar.gz LICENSE -C dist bth-pairing-sync
 
 The Linux executable is written to `dist/bth-pairing-sync`.
 
+## Future Plans
+
+- [ ] **Remove the PsTools dependency** — Research Win32 APIs and ABI details to replace the current PsExec-based pairing export workflow.
+- [ ] **Rewrite in a compiled language** — Plan a rewrite of the toolkit using a compiled language, with language selection and implementation details to be evaluated.
+
+These are planned directions and are not implemented in the current release.
+
 ## License
 
 Bluetooth Migration Toolkit is licensed under the GNU General Public License, version 3 or (at your option) any later version (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full terms.
